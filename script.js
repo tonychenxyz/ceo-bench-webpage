@@ -40,6 +40,7 @@ const MODEL_COLORS = {
   "Tencent Hy4": "#1e40af",
   "Inkling 2 Small": "#57534e",
   "Beam 1.0 501B A23B": "#ca8a04",
+  "Amazon Ergo 1.0": "#ff9900",
   "Rule-Based Baseline": "#6b6b6b"
 };
 

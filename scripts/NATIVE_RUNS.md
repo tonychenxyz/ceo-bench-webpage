@@ -93,3 +93,11 @@ Sources, cash curves, subscriber groups, day assignment and weekly rationales fo
 Machine paths, sandbox directory names, model-route settings and catalogue-style model ids are replaced with neutral
 text using patterns kept in the untracked `scripts/local-sources.json`; then run `update-results-html.py` and
 `scrub-public-data.py` as before.
+
+## December 2026 Amazon Ergo 1.0 games
+
+`import-open-model-runs.py --source <extracted games> --models amazon-ergo-1.0` adds Amazon Ergo 1.0: three games with
+Codex CLI as the agent harness, set up exactly like the open-model games above (seed 42, 500 days, same simulator
+release, highest reasoning level the model accepts, `max`; no hosted web search). Each game ran in one agent-log
+segment. `--models` limits a run of the importer to the named models, so the other models' published files are left
+as they are.

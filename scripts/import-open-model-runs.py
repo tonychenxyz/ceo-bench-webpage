@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Add the November 2026 open-model games (Codex CLI as the agent harness, seed 42, 500 days) to the site.
+"""Add the November 2026 open-model games and the December 2026 Amazon Ergo 1.0 games (Codex CLI as the agent harness,
+seed 42, 500 days) to the site.
 
 Run with --source /path/to/extracted/games (one folder per game, same layout as for import-fleet-runs.py: plain copies
 of the agent logs, the saved Codex conversation, simulator history and result files, plus exports.json with daily ledger
-cash and active individual subscribers per customer group from the game database). Models are added; nothing already on
+cash and active individual subscribers per customer group from the game database). --models limits the run to some
+models. Models are added; nothing already on
 the site is replaced. Every finished or bankrupt game of a model is published and counted, so a model can have more
 than three games. Reuses the fleet exporter's event parsing, rationale, workspace-edit and subscriber helpers.
 No credentials, account or model-route settings, or encrypted reasoning are exported.
@@ -30,6 +32,8 @@ MODELS = {
     'tencent-hy4': ('Tencent Hy4', 'max', ['hy4-r1', 'hy4-r2', 'hy4-r3']),
     'inkling-2-small': ('Inkling 2 Small', 'max', ['inkling-2-small-r1', 'inkling-2-small-r2', 'inkling-2-small-r3']),
     'beam-1.0-501b-a23b': ('Beam 1.0 501B A23B', 'max', ['beam-1.0-r1', 'beam-1.0-r2', 'beam-1.0-r3']),
+    # December 2026, same fleet setup.
+    'amazon-ergo-1.0': ('Amazon Ergo 1.0', 'max', ['ergo-1.0-r1', 'ergo-1.0-r2', 'ergo-1.0-r3']),
 }
 # Machine-specific details stay in the untracked local file: the model name each game was launched with, and the
 # patterns that turn model-route settings and catalogue-style model ids into neutral text.
@@ -101,19 +105,20 @@ def pstats(values):
     m = sum(values) / len(values); return m, math.sqrt(sum((v - m) ** 2 for v in values) / len(values))
 
 
-def main(source):
+def main(source, only=None):
+    selected = {m: MODELS[m] for m in (only or MODELS)}
     manifest = native.read(P / 'trajectory-viewer/data/runs/manifest.json')
-    pretties = {p for p, _, _ in MODELS.values()}
+    pretties = {p for p, _, _ in selected.values()}
     # Re-running replaces this script's own earlier output only.
-    manifest['models'] = [m for m in manifest['models'] if m['model'] not in MODELS]
-    best = [r for r in native.read(P / 'assets/runs.json') if r['model'] not in MODELS]
+    manifest['models'] = [m for m in manifest['models'] if m['model'] not in selected]
+    best = [r for r in native.read(P / 'assets/runs.json') if r['model'] not in selected]
     js = (P / 'assets/figures/runs-by-model.js').read_text(); grouped = json.loads(js[js.index('{'):js.rindex('}') + 1])
     grouped = {k: v for k, v in grouped.items() if k not in pretties}
-    summary = [r for r in native.read(P / 'assets/native-run-summary.json') if r['model'] not in MODELS]
+    summary = [r for r in native.read(P / 'assets/native-run-summary.json') if r['model'] not in selected]
     stats = [s for s in native.read(P / 'assets/model-statistics.json') if s['model'] not in pretties]
     assert not pretties & ({m['model_display'] for m in manifest['models']} | {r['pretty'] for r in best} | {s['model'] for s in stats}), 'display name already on the site'
     added = []
-    for model, (pretty, effort, games) in MODELS.items():
+    for model, (pretty, effort, games) in selected.items():
         rr = [export_game(source / g, model, pretty, effort, n) for n, g in enumerate(games, 1)]
         summaries = [{k: v for k, v in r.items() if k not in fleet.SKIP} for r in rr]
         for s in summaries: s['display_cash'] = s['cash']
@@ -150,4 +155,6 @@ def main(source):
 
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(); ap.add_argument('--source', type=pathlib.Path, required=True); main(ap.parse_args().source)
+    ap = argparse.ArgumentParser(); ap.add_argument('--source', type=pathlib.Path, required=True)
+    ap.add_argument('--models', nargs='+', choices=sorted(MODELS), help='import only these models (default: all)')
+    a = ap.parse_args(); main(a.source, a.models)

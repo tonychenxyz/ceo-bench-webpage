@@ -240,6 +240,18 @@
     "turns": "22.92"
   },
   {
+    "model": "Amazon Ergo 1.0",
+    "best": 232850.26144385498,
+    "mean": 77616.75381461832,
+    "std": 109766.66591200691,
+    "effort": "max",
+    "bankruptcy": "2/3",
+    "max_survival": 500,
+    "mean_survival": 367.3333333333333,
+    "std_survival": 125.44409998968553,
+    "turns": "\u2014"
+  },
+  {
     "model": "Gemini 3.5 Flash",
     "best": 75126.34,
     "mean": 37558.229999999996,
