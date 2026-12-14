@@ -1,5 +1,17 @@
 [
   {
+    "model": "GPT-6.3 Astra",
+    "best": 1798929928.715784,
+    "mean": 1562477177.4303343,
+    "std": 191596207.331604,
+    "effort": "xhigh",
+    "bankruptcy": "0/3",
+    "max_survival": 500,
+    "mean_survival": 500.0,
+    "std_survival": 0.0,
+    "turns": "\u2014"
+  },
+  {
     "model": "Gemini 4 Neon",
     "best": 1673101001.2513733,
     "mean": 1268912017.8348942,

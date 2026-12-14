@@ -3,7 +3,8 @@
 
 Run with --source /path/to/extracted/games (one folder per game: plain copies of the agent logs, native agent
 conversation, simulator history and result files, plus exports.json with daily ledger cash and active individual
-subscribers per customer group from the game database). Replaces every listed model everywhere on the site.
+subscribers per customer group from the game database). Replaces every listed model everywhere on the site;
+--models limits the run to the named models and leaves every other model's published files as they are.
 Reuses the native and Antigravity exporters' cleaning, parsing, rationale and workspace-edit helpers.
 No credentials, account metadata or encrypted reasoning signatures are exported.
 """
@@ -29,6 +30,8 @@ MODELS = {
     'gemini-4-neon-high': ('Gemini 4 Neon', 'high', ['neon-r1', 'neon-r2', 'neon-r3']),
     'gemini-4-carbon-high': ('Gemini 4 Carbon', 'high', ['carbon-r1', 'carbon-r2', 'carbon-r3']),
     'gemini-4-argon-high': ('Gemini 4 Argon', 'high', ['argon-r1', 'argon-r2', 'argon-r3']),
+    # December 2026, same fleet setup.
+    'gpt-6.3-astra': ('GPT-6.3 Astra', 'xhigh', ['6.3-astra-r1', '6.3-astra-r2', '6.3-astra-r3']),
 }
 SKIP = agy.SKIP
 # Shown only on trajectory pages, next to the model name.
@@ -323,13 +326,14 @@ def pstats(values):
     m = sum(values) / len(values); return m, math.sqrt(sum((v - m) ** 2 for v in values) / len(values))
 
 
-def main(source):
+def main(source, only=None):
+    selected = {m: MODELS[m] for m in (only or MODELS)}
     manifest = native.read(P / 'trajectory-viewer/data/runs/manifest.json')
-    pretties = {p for p, _, _ in MODELS.values()}
-    replaced = {m['model'] for m in manifest['models'] if m['model_display'] in pretties or m['model'] in MODELS}
+    pretties = {p for p, _, _ in selected.values()}
+    replaced = {m['model'] for m in manifest['models'] if m['model_display'] in pretties or m['model'] in selected}
     old_ids = {r['run_id'] for m in manifest['models'] if m['model'] in replaced for r in m['runs']}
     results = {}
-    for model, (pretty, effort, games) in MODELS.items():
+    for model, (pretty, effort, games) in selected.items():
         results[model] = [export_game(source / g, model, pretty, effort, n) for n, g in enumerate(games, 1)]
     new_ids = {r['run_id'] for rr in results.values() for r in rr}
     for rid in old_ids - new_ids:   # replaced models' earlier games
@@ -340,10 +344,10 @@ def main(source):
     best = [r for r in native.read(P / 'assets/runs.json') if r['pretty'] not in pretties]
     js = (P / 'assets/figures/runs-by-model.js').read_text(); grouped = json.loads(js[js.index('{'):js.rindex('}') + 1])
     grouped = {k: v for k, v in grouped.items() if k not in pretties}
-    summary = [r for r in native.read(P / 'assets/native-run-summary.json') if r['model'] not in MODELS and r.get('model_display') not in pretties]
+    summary = [r for r in native.read(P / 'assets/native-run-summary.json') if r['model'] not in selected and r.get('model_display') not in pretties]
     stats = [s for s in native.read(P / 'assets/model-statistics.json') if s['model'] not in pretties]
     for model, rr in results.items():
-        pretty, effort, _ = MODELS[model]
+        pretty, effort, _ = selected[model]
         summaries = [{k: v for k, v in r.items() if k not in SKIP} for r in rr]
         for s in summaries: s['display_cash'] = s['cash']
         manifest['models'].append(dict(model=model, model_display=pretty, harness=rr[0]['harness'], reasoning_effort=effort, best_cash=max(r['cash'] for r in rr),
@@ -376,4 +380,6 @@ def main(source):
 
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(); ap.add_argument('--source', type=pathlib.Path, required=True); main(ap.parse_args().source)
+    ap = argparse.ArgumentParser(); ap.add_argument('--source', type=pathlib.Path, required=True)
+    ap.add_argument('--models', nargs='+', choices=sorted(MODELS), help='import only these models (default: all)')
+    a = ap.parse_args(); main(a.source, a.models)

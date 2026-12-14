@@ -101,3 +101,13 @@ Codex CLI as the agent harness, set up exactly like the open-model games above (
 release, highest reasoning level the model accepts, `max`; no hosted web search). Each game ran in one agent-log
 segment. `--models` limits a run of the importer to the named models, so the other models' published files are left
 as they are.
+
+## December 2026 GPT-6.3 Astra games
+
+`import-fleet-runs.py --source <extracted games> --models gpt-6.3-astra` adds GPT-6.3 Astra: three games with Codex CLI
+as the agent harness at `xhigh` effort, set up like the November update's GPT games (seed 42, 500 days, same simulator
+release). `--models` limits a run of the importer to the named models, so the other models' published files are left
+as they are. Each game continues in further agent-log segments after its game machine was renewed (games 1 and 2
+twice, game 3 once): the same game and the same conversation resume. Sources, cash curves, subscriber groups, day
+assignment and weekly rationales follow the November update above; then run `update-results-html.py` and
+`scrub-public-data.py` as before.

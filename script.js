@@ -2,6 +2,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 
 const MODEL_COLORS = {
 "Claude Fable 5.2": "#3b0764",
+"GPT-6.3 Astra": "#1a56ff",
 "GPT-6.2 Astra": "#3b82f6",
 "GPT-6.1 Sol": "#34a36b",
 "GPT-6.2 Sol": "#0b4f2f",
