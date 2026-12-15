@@ -667,6 +667,15 @@ window.toggleAction = function(idx) {
   if (btn) btn.textContent = el.classList.contains('collapsed') ? '▸' : '▾';
 };
 
+// Open another day and bring one of its actions into view.
+window.goToAction = function(dayIdx, actionIdx) {
+  renderDay(dayIdx);
+  const el = document.querySelector(`.action[data-idx="${actionIdx}"]`);
+  if (!el) return;
+  if (el.classList.contains('collapsed')) window.toggleAction(String(actionIdx));
+  el.scrollIntoView({behavior: 'smooth', block: 'start'});
+};
+
 window.toggleWeek = async function(weekNum) {
   const tile = document.getElementById(`week-tile-${weekNum}`);
   if (!tile) return;
@@ -737,7 +746,14 @@ function renderDay(idx) {
       html += renderAction(dayData.actions[i], i);
     }
   } else if (!weekRow) {
-    html += `<div style="color:#8792a2;padding:12px;">No actions for this day.</div>`;
+    // A week with no action of its own was played by a script command that ran across several weeks.
+    const cover = dayData && dayData.covered_by;
+    const coverIdx = cover ? STATE.daysList.indexOf(cover.day) : -1;
+    if (coverIdx >= 0) {
+      html += `<div class="day-covered">This week was played by a script command shown on <a href="#" onclick="goToAction(${coverIdx}, ${Number(cover.index)}); return false;">Day ${cover.day}</a>: <code>${escHTML(cover.command)}</code></div>`;
+    } else {
+      html += `<div style="color:#8792a2;padding:12px;">No actions for this day.</div>`;
+    }
   }
   html += `</div>`;
   container.innerHTML = html;

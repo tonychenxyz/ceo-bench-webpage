@@ -111,3 +111,9 @@ as they are. Each game continues in further agent-log segments after its game ma
 twice, game 3 once): the same game and the same conversation resume. Sources, cash curves, subscriber groups, day
 assignment and weekly rationales follow the November update above; then run `update-results-html.py` and
 `scrub-public-data.py` as before.
+
+GPT-6.3 Astra plays most weeks through its own scripts, and one script command often advances many weeks. A week entry
+with no action of its own names the command that played it and links to the day where that command is shown: the
+command that was running when the week's next-week request was submitted (start and end times from the saved
+rollout), or the command that was still running when its agent-log segment ended. Such an unfinished command has no
+completion event in the agent stream; it is kept on the day it was started, with a note in place of its output.

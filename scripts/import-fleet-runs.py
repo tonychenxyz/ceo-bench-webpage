@@ -64,10 +64,15 @@ def ts(stamp):
     return datetime.datetime.fromisoformat(str(stamp).replace('Z', '+00:00')).timestamp()
 
 
-def native_events(path, start_day, timeline, rollouts):
-    """native exporter's events(), with the game's action history as the timeline and the saved Codex rollouts."""
+UNFINISHED = '[No output was recorded for this command in the agent stream: it was still running when this agent-log segment ended.]'
+
+
+def native_events(path, start_day, timeline, rollouts, timing=None):
+    """native exporter's events(), with the game's action history as the timeline and the saved Codex rollouts.
+    A command that was started but has no completion event is kept where it was started. With timing (a dict with
+    'started' and 'unfinished'), each command's start time and the unfinished commands are recorded by object id."""
     times = [t for t, d in timeline]
-    out = []; pending = {}; seen = set(); day = start_day; turn = 0
+    out = []; pending = {}; seen = set(); day = start_day; turn = 0; begun = {}
     internal = collections.defaultdict(collections.deque)
     first = json.loads(path.open().readline())
     if first.get('thread_id'):
@@ -124,8 +129,10 @@ def native_events(path, start_day, timeline, rollouts):
                 if a is not None: a['result'] = clean(value); a['result_source_line'] = line
                 else: add('_tool_result', {}, value, line)
                 observe(value)
+        elif typ == 'item.started' and d['item'].get('type') == 'command_execution':
+            begun[d['item'].get('id')] = (len(out), d['item'].get('command', ''), day, turn, line)
         elif typ == 'item.completed':
-            i = d['item']; t = i['type']; turn += 1; key = None; extra = None
+            i = d['item']; t = i['type']; turn += 1; key = None; extra = None; begun.pop(i.get('id'), None)
             if t == 'command_execution':
                 try: key = ('command', tuple(shlex.split(i['command'])))
                 except ValueError: key = None
@@ -139,9 +146,17 @@ def native_events(path, start_day, timeline, rollouts):
                 add('apply_patch', {'patch': json.dumps(changes, ensure_ascii=False, indent=2)}, i.get('status', ''), line)
             elif t in ('agent_message', 'reasoning'): add('_message' if t == 'agent_message' else '_reasoning', {}, i.get('text', ''), line)
             else: add(t, {}, json.dumps(clean(i), ensure_ascii=False), line)
-            if extra: out[-1]['timestamp'] = extra[0]
+            if extra:
+                out[-1]['timestamp'] = extra[0]
+                if timing is not None and t == 'command_execution':
+                    dur = extra[1].get('duration') or {}
+                    timing['started'][id(out[-1])] = ts(extra[0]) - dur.get('secs', 0) - dur.get('nanos', 0) / 1e9
         elif typ == 'system' and d.get('subtype') == 'task_notification':
             add('_background_task', {'task_id': d.get('task_id'), 'status': d.get('status')}, d.get('summary', ''), line)
+    for pos, cmd, day0, turn0, line in sorted(begun.values(), reverse=True):
+        a = dict(tool='exec_command', arguments=clean({'cmd': cmd}), result=UNFINISHED, day=day0, turn=turn0, source_line=line)
+        out.insert(pos, a)
+        if timing is not None: timing['unfinished'].add(id(a))
     return out
 
 
@@ -265,6 +280,42 @@ def subscribers(run, exports):
     run['seat_series'] = [{'day': day, **c} for day, c in sorted(expected.items())]
 
 
+def short_command(cmd):
+    """The last line of a shell command (for a multi-line one, the line that starts the script), without the shell wrapper."""
+    try: parts = shlex.split(cmd)
+    except ValueError: parts = []
+    script = parts[2] if len(parts) == 3 and parts[0].endswith('bash') and parts[1] == '-lc' else cmd
+    lines = [l.strip() for l in script.splitlines() if l.strip()]
+    text = lines[-1] if lines else script.strip()
+    if len(text) > 160: text = text[:157] + '…'
+    return ('… ' if len(lines) > 1 else '') + text
+
+
+def cover_empty_days(run, acts, history, starts, timing):
+    """A week entry with no actions was played by a script command that ran across several weeks. Record which one, and
+    where it is shown: the command running when that week's next-week request was submitted, or the command that was
+    still running when that agent-log segment ended."""
+    submitted = {int(h['day_before']): float(h['started_at']) for h in history
+                 if h.get('operation') == 'next-week' and str(h.get('success')) == 'True' and h.get('started_at') is not None and h.get('day_before') is not None}
+    bounds = sorted(starts.values())   # first game day of each later segment
+    covered = 0
+    for key, data in run['days'].items():
+        day = int(key)
+        if data.get('actions') or day not in submitted: continue
+        t = submitted[day]
+        running = [a for a in acts if id(a) in timing['started'] and timing['started'][id(a)] <= t <= ts(a['timestamp'])]
+        if running: a = min(running, key=lambda a: timing['started'][id(a)])
+        else:
+            segment = 1 + sum(1 for b in bounds if b <= day)
+            left = [a for a in acts if id(a) in timing['unfinished'] and a['source_segment'] == segment and a['day'] <= day]
+            if not left: continue
+            a = left[-1]
+        shown = run['days'][str(a['day'])]['actions']
+        data['covered_by'] = dict(day=a['day'], index=next(i for i, x in enumerate(shown) if x is a), command=short_command(a['arguments']['cmd']))
+        covered += 1
+    return covered
+
+
 def export_game(folder, model, pretty, effort, number):
     spec = native.read(folder / 'data/spec.json'); result = native.read(folder / 'data/result.json'); ex = native.read(folder / 'exports.json')
     agent = spec['agent']; assert spec['model'] == model, (folder, spec['model'])
@@ -277,14 +328,14 @@ def export_game(folder, model, pretty, effort, number):
     starts = {}
     for c in folder.glob('data/continuation-*.json'):
         cj = native.read(c); starts[int(cj['segment'])] = int(cj.get('day_before') or cj.get('day_at_resume') or 0)
-    acts = []; sources = []
+    acts = []; sources = []; timing = dict(started={}, unfinished=set())
     for idx, path in enumerate(logs, 1):
         start = starts.get(idx, 0) if idx > 1 else 0
         if agent == 'agy':
             conversation = next((json.loads(x).get('conversation_id') for x in path.open() if '"init"' in x), None)
             part = agy.events(path, start, conversation_arguments(folder, conversation) if conversation else None)
         else:
-            part = native_events(path, start, timeline, rollouts)
+            part = native_events(path, start, timeline, rollouts, timing)
         for a in part:
             a['source_segment'] = idx
             a.pop('internal_source', None)
@@ -315,6 +366,7 @@ def export_game(folder, model, pretty, effort, number):
              curve_source=CURVE_SOURCE_BANKRUPT if bankrupt else CURVE_SOURCE, sources=sources, simulator_llm='AWS Bedrock Haiku',
              trajectory_note=NOTES[agent], extended_time=False, full_outputs_recovered=recovery)
     enrich(r, history, agent); subscribers(r, ex)
+    cover_empty_days(r, acts, history, starts, timing)
     r = agy.scrub(clean(r)); acts = agy.scrub(clean(acts))
     native.dump(P / 'trajectory-viewer/data/runs' / f'{rid}.json', r)
     dest = P / 'trajectory-viewer/data/transcripts' / f'{rid}.jsonl'; dest.parent.mkdir(parents=True, exist_ok=True)
@@ -376,7 +428,8 @@ def main(source, only=None):
             print(r['run_id'], r['label'], r['status'], r['survival_days'], f"{r['cash']:,.2f}", r['action_count'], 'tools',
                   sum(1 for d in r['days'].values() if d.get('rationale')), 'rationales',
                   sum(len(d.get('workspace_edits', [])) for d in r['days'].values()), 'edits',
-                  len(r['subscriber_group_validation']['dashboard_days_matched']), 'dashboard days matched')
+                  len(r['subscriber_group_validation']['dashboard_days_matched']), 'dashboard days matched;',
+                  sum(1 for d in r['days'].values() if not d['actions']), 'entries without actions,', sum(1 for d in r['days'].values() if d.get('covered_by')), 'point to a script command')
 
 
 if __name__ == '__main__':

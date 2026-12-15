@@ -309,6 +309,24 @@ pre.code .bn  { color: #953800; }
   font-size: 13px;
   line-height: 1.45;
 }
+.day-covered {
+  color: var(--ink-2);
+  padding: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.day-covered a { font-weight: 700; }
+/* A linked action stops below the sticky header and day bar. */
+.tile.action { scroll-margin-top: 150px; }
+.day-covered code {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 2px 6px;
+  overflow-wrap: anywhere;
+}
 .day-rationale .lbl {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-size: 10px;
